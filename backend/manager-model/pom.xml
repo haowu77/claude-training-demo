@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>com.manager</groupId>
+        <artifactId>manager-dashboard</artifactId>
+        <version>1.0.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>manager-model</artifactId>
+    <name>Manager Model</name>
+    <description>实体模块 - 数据库实体类、DTO</description>
+
+    <dependencies>
+        <!-- Common模块 -->
+        <dependency>
+            <groupId>com.manager</groupId>
+            <artifactId>manager-common</artifactId>
+        </dependency>
+
+        <!-- MyBatis Plus (仅需要注解) -->
+        <dependency>
+            <groupId>com.baomidou</groupId>
+            <artifactId>mybatis-plus-spring-boot3-starter</artifactId>
+        </dependency>
+
+        <!-- Swagger注解 -->
+        <dependency>
+            <groupId>io.swagger.core.v3</groupId>
+            <artifactId>swagger-annotations-jakarta</artifactId>
+            <version>2.2.15</version>
+        </dependency>
+    </dependencies>
+</project>
