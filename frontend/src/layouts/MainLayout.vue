@@ -10,8 +10,8 @@
       </div>
     </aside>
 
-    <!-- Middle Panel - Config (20%) -->
-    <aside class="panel-middle">
+    <!-- Middle Panel - Config (20%) - 仅在有内容时显示 -->
+    <aside v-if="$slots.panel" class="panel-middle">
       <div class="panel-header">
         <h2>配置面板</h2>
       </div>

@@ -487,4 +487,200 @@ public class MetricsCalculator {
 
         return weightedSum.divide(totalWeight, 2, RoundingMode.HALF_UP);
     }
+
+    // ==================== 计算方式扩展（模块5）====================
+
+    /**
+     * 计算方式枚举
+     * 对应PRD模块5的指标计算方式
+     */
+    public enum CalculationMode {
+        /** 多维度求和（多店求和、多品类求和等） */
+        SUM,
+        /** 日均：按经营天数平均 */
+        DAILY_AVERAGE,
+        /** 店均：按门店数平均 */
+        STORE_AVERAGE,
+        /** 店均日均：按门店数×经营天数平均 */
+        STORE_DAILY_AVERAGE
+    }
+
+    /**
+     * 根据计算方式计算指标
+     * 仅适用于：销售额、毛利额、净毛额、销售量、客单数、废弃额、废弃量、库存成本额
+     *
+     * @param metrics        基础指标（已按求和方式计算）
+     * @param mode           计算方式
+     * @param operatingDays  经营天数
+     * @param storeCount     门店数量
+     * @return 按指定方式计算后的指标
+     */
+    public MetricsDTO calculateWithMode(MetricsDTO metrics, CalculationMode mode, int operatingDays, int storeCount) {
+        if (metrics == null) {
+            return createEmptyMetrics();
+        }
+
+        // SUM模式直接返回原指标
+        if (mode == CalculationMode.SUM) {
+            return metrics;
+        }
+
+        // 计算除数
+        BigDecimal divisor = calculateDivisor(mode, operatingDays, storeCount);
+        if (divisor.compareTo(BigDecimal.ZERO) == 0) {
+            log.warn("计算除数为0, mode={}, operatingDays={}, storeCount={}", mode, operatingDays, storeCount);
+            return createEmptyMetrics();
+        }
+
+        // 创建新的指标对象，避免修改原对象
+        return MetricsDTO.builder()
+                // 可平均的指标
+                .salesAmount(divideIfNotNull(metrics.getSalesAmount(), divisor))
+                .grossProfit(divideIfNotNull(metrics.getGrossProfit(), divisor))
+                .netGrossProfit(divideIfNotNull(metrics.getNetGrossProfit(), divisor))
+                .salesQuantity(divideIntIfNotNull(metrics.getSalesQuantity(), divisor))
+                .customerCount(divideIntIfNotNull(metrics.getCustomerCount(), divisor))
+                .wasteAmount(divideIfNotNull(metrics.getWasteAmount(), divisor))
+                .wasteQuantity(divideIntIfNotNull(metrics.getWasteQuantity(), divisor))
+                .inventoryCost(divideIfNotNull(metrics.getInventoryCost(), divisor))
+                // 率值指标保持不变（不适用平均计算）
+                .grossProfitRate(metrics.getGrossProfitRate())
+                .wasteRate(metrics.getWasteRate())
+                .penetrationRate(metrics.getPenetrationRate())
+                .repurchaseRate(metrics.getRepurchaseRate())
+                .crossSellRate(metrics.getCrossSellRate())
+                // 其他指标保持不变
+                .avgCustomerPrice(metrics.getAvgCustomerPrice())
+                .inventoryTurnoverDays(metrics.getInventoryTurnoverDays())
+                .skuCount(metrics.getSkuCount())
+                .salesYoyGrowth(metrics.getSalesYoyGrowth())
+                .salesMomGrowth(metrics.getSalesMomGrowth())
+                .grossProfitYoyGrowth(metrics.getGrossProfitYoyGrowth())
+                .grossProfitMomGrowth(metrics.getGrossProfitMomGrowth())
+                .build();
+    }
+
+    /**
+     * 计算日均指标
+     *
+     * @param metrics       基础指标（已按求和方式计算）
+     * @param operatingDays 经营天数
+     * @return 日均指标
+     */
+    public MetricsDTO calculateDailyAverage(MetricsDTO metrics, int operatingDays) {
+        return calculateWithMode(metrics, CalculationMode.DAILY_AVERAGE, operatingDays, 1);
+    }
+
+    /**
+     * 计算店均指标
+     *
+     * @param metrics    基础指标（已按求和方式计算）
+     * @param storeCount 门店数量
+     * @return 店均指标
+     */
+    public MetricsDTO calculateStoreAverage(MetricsDTO metrics, int storeCount) {
+        return calculateWithMode(metrics, CalculationMode.STORE_AVERAGE, 1, storeCount);
+    }
+
+    /**
+     * 计算店均日均指标
+     *
+     * @param metrics       基础指标（已按求和方式计算）
+     * @param operatingDays 经营天数
+     * @param storeCount    门店数量
+     * @return 店均日均指标
+     */
+    public MetricsDTO calculateStoreDailyAverage(MetricsDTO metrics, int operatingDays, int storeCount) {
+        return calculateWithMode(metrics, CalculationMode.STORE_DAILY_AVERAGE, operatingDays, storeCount);
+    }
+
+    /**
+     * 根据计算方式计算除数
+     */
+    private BigDecimal calculateDivisor(CalculationMode mode, int operatingDays, int storeCount) {
+        return switch (mode) {
+            case SUM -> BigDecimal.ONE;
+            case DAILY_AVERAGE -> BigDecimal.valueOf(Math.max(operatingDays, 1));
+            case STORE_AVERAGE -> BigDecimal.valueOf(Math.max(storeCount, 1));
+            case STORE_DAILY_AVERAGE -> BigDecimal.valueOf(Math.max(operatingDays, 1) * Math.max(storeCount, 1));
+        };
+    }
+
+    /**
+     * 除法运算（BigDecimal，处理null）
+     */
+    private BigDecimal divideIfNotNull(BigDecimal value, BigDecimal divisor) {
+        if (value == null || divisor == null || divisor.compareTo(BigDecimal.ZERO) == 0) {
+            return BigDecimal.ZERO;
+        }
+        return value.divide(divisor, 2, RoundingMode.HALF_UP);
+    }
+
+    /**
+     * 除法运算（Integer，处理null）
+     */
+    private Integer divideIntIfNotNull(Integer value, BigDecimal divisor) {
+        if (value == null || divisor == null || divisor.compareTo(BigDecimal.ZERO) == 0) {
+            return 0;
+        }
+        return BigDecimal.valueOf(value).divide(divisor, 0, RoundingMode.HALF_UP).intValue();
+    }
+
+    // ==================== 单指标计算方法（支持计算方式）====================
+
+    /**
+     * 计算单一指标值（带计算方式）
+     *
+     * @param metricId      指标ID（如 sales_amount, gross_profit 等）
+     * @param salesDataList 销售数据列表
+     * @param mode          计算方式
+     * @param operatingDays 经营天数
+     * @param storeCount    门店数量
+     * @return 计算后的指标值
+     */
+    public BigDecimal calculateSingleMetric(String metricId, List<SalesDataDTO> salesDataList,
+                                            CalculationMode mode, int operatingDays, int storeCount) {
+        // 先计算求和值
+        BigDecimal sumValue = calculateSingleMetricSum(metricId, salesDataList);
+
+        // 根据计算方式处理
+        BigDecimal divisor = calculateDivisor(mode, operatingDays, storeCount);
+        return divideIfNotNull(sumValue, divisor);
+    }
+
+    /**
+     * 计算单一指标的求和值
+     */
+    private BigDecimal calculateSingleMetricSum(String metricId, List<SalesDataDTO> salesDataList) {
+        if (salesDataList == null || salesDataList.isEmpty()) {
+            return BigDecimal.ZERO;
+        }
+
+        return switch (metricId) {
+            case "sales_amount" -> calculateSalesAmount(salesDataList);
+            case "gross_profit" -> calculateGrossProfit(calculateSalesAmount(salesDataList));
+            case "net_profit" -> calculateNetGrossProfit(calculateGrossProfit(calculateSalesAmount(salesDataList)));
+            case "sales_quantity" -> BigDecimal.valueOf(calculateSalesQuantity(salesDataList));
+            case "customer_count" -> BigDecimal.valueOf(calculateCustomerCount(salesDataList));
+            case "waste_amount" -> calculateWasteAmount(calculateSalesAmount(salesDataList));
+            case "waste_quantity" -> BigDecimal.valueOf(calculateWasteQuantity(calculateSalesQuantity(salesDataList)));
+            case "inventory_cost" -> calculateInventoryCost(calculateSalesAmount(salesDataList));
+            default -> {
+                log.warn("不支持计算方式的指标: {}", metricId);
+                yield BigDecimal.ZERO;
+            }
+        };
+    }
+
+    /**
+     * 检查指标是否支持计算方式
+     * 仅销售额、毛利额、净毛额、销售量、客单数、废弃额、废弃量、库存成本额支持计算方式
+     */
+    public boolean supportsCalculationMode(String metricId) {
+        return switch (metricId) {
+            case "sales_amount", "gross_profit", "net_profit", "sales_quantity",
+                 "customer_count", "waste_amount", "waste_quantity", "inventory_cost" -> true;
+            default -> false;
+        };
+    }
 }

@@ -64,8 +64,8 @@ import type { PeriodType, QuickTimeOption, TimeRangeValue, QuickTimeOptionConfig
 
 // Props 定义
 interface Props {
-  modelValue: TimeRangeValue
-  periodType: PeriodType
+  modelValue?: TimeRangeValue
+  periodType?: PeriodType
   disabled?: boolean
 }
 

@@ -19,7 +19,7 @@ import java.util.List;
  */
 @Slf4j
 @RestController
-@RequestMapping("/api/store")
+@RequestMapping("/store")
 @RequiredArgsConstructor
 @Tag(name = "门店管理", description = "门店信息相关接口")
 public class StoreController {

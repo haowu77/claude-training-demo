@@ -107,8 +107,8 @@ import type {
 
 // Props 定义
 interface Props {
-  modelValue: (string | number)[]
-  calculationType: CalculationType
+  modelValue?: (string | number)[]
+  calculationType?: CalculationType
   maxCount?: number
   disabled?: boolean
 }
@@ -138,7 +138,9 @@ const calculationTypes: CalculationTypeConfig[] = [
 const currentCalculationType = ref<CalculationType>(props.calculationType)
 
 // 选中的指标
-const selectedMetrics = ref<(string | number)[]>([...props.modelValue])
+const selectedMetrics = ref<(string | number)[]>(
+  Array.isArray(props.modelValue) ? [...props.modelValue] : []
+)
 
 // 展开的分类
 const expandedCategories = ref<string | number>('')
@@ -291,7 +293,7 @@ const loadMetrics = async () => {
 watch(
   () => props.modelValue,
   newValue => {
-    selectedMetrics.value = [...newValue]
+    selectedMetrics.value = Array.isArray(newValue) ? [...newValue] : []
   },
   { deep: true }
 )

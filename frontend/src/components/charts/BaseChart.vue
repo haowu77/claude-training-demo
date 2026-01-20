@@ -1,10 +1,11 @@
 <template>
   <div class="base-chart" ref="chartRef">
     <v-chart
-      v-if="!loading"
+      v-if="!loading && isReady"
       :option="chartOption"
       :autoresize="true"
       :theme="theme"
+      :init-options="initOptions"
       @click="handleClick"
     />
     <div v-else class="chart-loading">
@@ -15,7 +16,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { use } from 'echarts/core'
 import { CanvasRenderer } from 'echarts/renderers'
 import {
@@ -67,6 +68,22 @@ const emit = defineEmits<{
 }>()
 
 const chartRef = ref<HTMLElement | null>(null)
+const isReady = ref(false)
+
+// Init options to prevent width/height warning
+const initOptions = {
+  renderer: 'canvas' as const,
+}
+
+// Wait for DOM to be ready before rendering chart
+onMounted(() => {
+  nextTick(() => {
+    // Small delay to ensure container has dimensions
+    setTimeout(() => {
+      isReady.value = true
+    }, 50)
+  })
+})
 
 // Expose chart ref for parent component access
 defineExpose({

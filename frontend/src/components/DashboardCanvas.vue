@@ -1,7 +1,28 @@
 <template>
   <div class="dashboard-canvas">
     <div class="canvas-toolbar">
-      <h1 class="canvas-title">{{ title }}</h1>
+      <!-- Editable title -->
+      <div class="title-wrapper">
+        <h1
+          v-if="!isEditingTitle"
+          class="canvas-title"
+          @dblclick="startEditTitle"
+          :title="isEditMode ? '双击编辑标题' : ''"
+        >
+          {{ title }}
+          <el-icon v-if="isEditMode" class="edit-icon"><Edit /></el-icon>
+        </h1>
+        <div v-else class="title-edit">
+          <el-input
+            ref="titleInputRef"
+            v-model="editingTitle"
+            size="large"
+            @blur="finishEditTitle"
+            @keyup.enter="finishEditTitle"
+            @keyup.escape="cancelEditTitle"
+          />
+        </div>
+      </div>
       <div class="toolbar-actions">
         <el-button
           v-if="isEditMode"
@@ -47,15 +68,15 @@
         @layout-updated="handleLayoutUpdate"
       >
         <GridItem
-          v-for="item in layoutItems"
+          v-for="item in internalLayout"
           :key="item.i"
           :i="item.i"
           :x="item.x"
           :y="item.y"
           :w="item.w"
           :h="item.h"
-          :min-w="item.minW"
-          :min-h="item.minH"
+          :min-w="item.minW || 2"
+          :min-h="item.minH || 2"
           :max-w="item.maxW"
           :max-h="item.maxH"
           :static="item.static"
@@ -81,7 +102,7 @@
             <div class="widget-header" :class="{ 'widget-drag-handle': isEditMode }">
               <div class="header-left">
                 <el-icon v-if="isEditMode" class="drag-icon"><Rank /></el-icon>
-                <span class="widget-title">{{ getComponentConfig(item.i)?.config?.title || '组件' }}</span>
+                <span class="widget-title">{{ getWidgetTitle(item.i) }}</span>
               </div>
               <el-dropdown @command="(cmd: string) => handleWidgetAction(cmd, item.i)">
                 <el-icon class="widget-more"><MoreFilled /></el-icon>
@@ -121,12 +142,21 @@
                 :data="mockTableData"
               />
               <div v-else-if="getComponentType(item.i) === 'card'" class="widget-card">
-                <div class="card-value">{{ mockCardValue }}</div>
-                <div class="card-label">今日销售额</div>
-                <div class="card-trend positive">
-                  <el-icon><Top /></el-icon>
-                  <span>12.5%</span>
+                <div class="card-value">{{ getMockCardValue(item.i) }}</div>
+                <div class="card-label">{{ getWidgetMetricLabel(item.i) }}</div>
+                <div class="card-trend" :class="getMockCardTrend(item.i) >= 0 ? 'positive' : 'negative'">
+                  <el-icon><component :is="getMockCardTrend(item.i) >= 0 ? Top : Bottom" /></el-icon>
+                  <span>{{ Math.abs(getMockCardTrend(item.i)) }}%</span>
                 </div>
+              </div>
+              <div v-else-if="getComponentType(item.i) === 'gauge'" class="widget-gauge">
+                <el-progress
+                  type="dashboard"
+                  :percentage="75"
+                  :stroke-width="10"
+                  :color="gaugeColors"
+                />
+                <div class="gauge-label">完成率</div>
               </div>
               <div v-else class="widget-placeholder">
                 {{ getComponentType(item.i) }} Chart
@@ -151,8 +181,13 @@
     </div>
 
     <div class="canvas-empty" v-else>
-      <el-empty description="暂无组件，请从左侧配置面板添加组件">
-        <el-button type="primary" @click="$emit('addComponent')">添加组件</el-button>
+      <!-- 没有看板 -->
+      <el-empty v-if="!hasDashboard" description="请先选择或创建一个看板">
+        <el-button type="primary" @click="$emit('createDashboard')">创建看板</el-button>
+      </el-empty>
+      <!-- 有看板但没有组件 -->
+      <el-empty v-else description="暂无组件，点击下方按钮进入编辑模式添加组件">
+        <el-button type="primary" @click="$emit('addComponent')">进入编辑模式</el-button>
       </el-empty>
     </div>
 
@@ -164,13 +199,14 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, nextTick } from 'vue'
 import { GridLayout, GridItem } from 'grid-layout-plus'
 import {
   Refresh,
   Setting,
   MoreFilled,
   Top,
+  Bottom,
   Edit,
   Lock,
   Check,
@@ -182,23 +218,8 @@ import type {
   DashboardComponentConfig,
   DashboardComponentType,
   GridLayoutOptions,
-  LayoutChangeEvent,
+  LayoutItem,
 } from '@/types/dashboard'
-
-interface LayoutItem {
-  i: string
-  x: number
-  y: number
-  w: number
-  h: number
-  minW?: number
-  minH?: number
-  maxW?: number
-  maxH?: number
-  static?: boolean
-  isDraggable?: boolean
-  isResizable?: boolean
-}
 
 interface Props {
   title: string
@@ -212,6 +233,7 @@ interface Props {
   isResizing?: boolean
   draggedItemId?: string | null
   resizingItemId?: string | null
+  hasDashboard?: boolean  // 是否有选中的看板
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -225,30 +247,60 @@ const props = withDefaults(defineProps<Props>(), {
   isResizing: false,
   draggedItemId: null,
   resizingItemId: null,
+  hasDashboard: false,
 })
 
 const emit = defineEmits<{
   selectWidget: [id: string]
   deleteWidget: [id: string]
+  editWidget: [id: string]
   refresh: []
   save: []
   toggleEditMode: []
   addComponent: []
-  layoutUpdate: [layout: LayoutChangeEvent[]]
+  createDashboard: []  // 创建看板事件
+  layoutUpdated: [layout: LayoutItem[]]
+  updateTitle: [title: string]
   move: [id: string, x: number, y: number]
   moved: [id: string, x: number, y: number]
   resize: [id: string, w: number, h: number]
   resized: [id: string, w: number, h: number]
 }>()
 
+// Title editing state
+const isEditingTitle = ref(false)
+const editingTitle = ref('')
+const titleInputRef = ref<InstanceType<typeof import('element-plus')['ElInput']> | null>(null)
+
 // Internal layout state for v-model binding
 const internalLayout = ref<LayoutItem[]>([])
 
-// Sync internal layout with props
+// Gauge colors
+const gaugeColors = [
+  { color: '#f56565', percentage: 30 },
+  { color: '#ed8936', percentage: 70 },
+  { color: '#48bb78', percentage: 100 },
+]
+
+// Sync internal layout with props - only on structural changes (add/remove items)
+// Avoid syncing on position/size changes to prevent recursive updates
 watch(
   () => props.layoutItems,
-  (newLayout) => {
-    internalLayout.value = [...newLayout]
+  (newLayout, oldLayout) => {
+    // Get current item IDs
+    const newIds = new Set(newLayout.map(item => item.i))
+    const currentIds = new Set(internalLayout.value.map(item => item.i))
+
+    // Check if items were added or removed
+    const hasStructuralChange =
+      newIds.size !== currentIds.size ||
+      [...newIds].some(id => !currentIds.has(id)) ||
+      [...currentIds].some(id => !newIds.has(id))
+
+    if (hasStructuralChange || !oldLayout) {
+      // Only sync on structural changes or initial load
+      internalLayout.value = newLayout.map(item => ({ ...item }))
+    }
   },
   { immediate: true, deep: true }
 )
@@ -274,10 +326,10 @@ const mockMixedSeries = [
   { name: '增长率', type: 'line' as const, data: [10, 15, 12, 8, 5, 9, 11], color: '#E6A23C', yAxisIndex: 1 },
 ]
 const mockTableColumns = [
-  { prop: 'name', label: '商品名称', width: 150 },
-  { prop: 'category', label: '分类', width: 100 },
-  { prop: 'sales', label: '销量', width: 100 },
-  { prop: 'amount', label: '销售额', width: 120 },
+  { prop: 'name', label: '商品名称', minWidth: 150 },
+  { prop: 'category', label: '分类', minWidth: 100 },
+  { prop: 'sales', label: '销量', minWidth: 100 },
+  { prop: 'amount', label: '销售额', minWidth: 120 },
 ]
 const mockTableData = [
   { name: '可口可乐', category: '饮料', sales: 1234, amount: '¥2,468' },
@@ -285,7 +337,63 @@ const mockTableData = [
   { name: '奥利奥', category: '零食', sales: 876, amount: '¥1,752' },
   { name: '乐事薯片', category: '零食', sales: 654, amount: '¥1,308' },
 ]
-const mockCardValue = '¥128,456'
+// Metric code to Chinese name mapping
+const metricLabelMap: Record<string, string> = {
+  salesAmount: '销售额',
+  sales_amount: '销售额',
+  grossProfit: '毛利额',
+  gross_profit: '毛利额',
+  grossProfitRate: '毛利率',
+  gross_profit_rate: '毛利率',
+  netProfit: '净利润',
+  net_profit: '净利润',
+  salesQuantity: '销售数量',
+  sales_quantity: '销售数量',
+  orderCount: '订单数',
+  order_count: '订单数',
+  avgPrice: '客单价',
+  avg_price: '客单价',
+  wasteAmount: '废弃金额',
+  waste_amount: '废弃金额',
+  wasteQuantity: '废弃数量',
+  waste_quantity: '废弃数量',
+  wasteRate: '废弃率',
+  waste_rate: '废弃率',
+  inventoryCost: '库存成本',
+  inventory_cost: '库存成本',
+  inventoryTurnover: '周转率',
+  inventory_turnover: '周转率',
+  skuCount: 'SKU数',
+  sku_count: 'SKU数',
+}
+
+// Generate different mock values for different cards
+const mockCardValues: Record<string, { value: string; trend: number }> = {
+  salesAmount: { value: '¥128,456', trend: 12.5 },
+  sales_amount: { value: '¥128,456', trend: 12.5 },
+  grossProfit: { value: '¥38,234', trend: 8.3 },
+  gross_profit: { value: '¥38,234', trend: 8.3 },
+  grossProfitRate: { value: '29.8%', trend: 2.1 },
+  gross_profit_rate: { value: '29.8%', trend: 2.1 },
+  netProfit: { value: '¥18,652', trend: 5.6 },
+  net_profit: { value: '¥18,652', trend: 5.6 },
+  salesQuantity: { value: '3,456', trend: 15.2 },
+  sales_quantity: { value: '3,456', trend: 15.2 },
+  orderCount: { value: '892', trend: 6.8 },
+  order_count: { value: '892', trend: 6.8 },
+  avgPrice: { value: '¥144.03', trend: 3.2 },
+  avg_price: { value: '¥144.03', trend: 3.2 },
+  wasteAmount: { value: '¥2,345', trend: -8.5 },
+  waste_amount: { value: '¥2,345', trend: -8.5 },
+  wasteRate: { value: '1.8%', trend: -12.3 },
+  waste_rate: { value: '1.8%', trend: -12.3 },
+  inventoryCost: { value: '¥456,789', trend: 4.2 },
+  inventory_cost: { value: '¥456,789', trend: 4.2 },
+  inventoryTurnover: { value: '6.2', trend: 9.1 },
+  inventory_turnover: { value: '6.2', trend: 9.1 },
+  skuCount: { value: '1,234', trend: 2.5 },
+  sku_count: { value: '1,234', trend: 2.5 },
+}
 
 // Get component config by ID
 function getComponentConfig(id: string): DashboardComponentConfig | undefined {
@@ -295,6 +403,107 @@ function getComponentConfig(id: string): DashboardComponentConfig | undefined {
 // Get component type by ID
 function getComponentType(id: string): DashboardComponentType | undefined {
   return props.components.find(c => c.i === id)?.type
+}
+
+// Get widget title
+function getWidgetTitle(id: string): string {
+  const config = getComponentConfig(id)
+  return config?.config?.title || '未命名组件'
+}
+
+// Map component name/data_source to metric code
+const componentMetricMap: Record<string, string> = {
+  '今日销售额': 'salesAmount',
+  '销售额': 'salesAmount',
+  'sales_today': 'salesAmount',
+  '今日订单数': 'orderCount',
+  'orders_today': 'orderCount',
+  '今日客流': 'salesQuantity',
+  'customers_today': 'salesQuantity',
+  '客单价': 'avgPrice',
+  'avg_order_amount': 'avgPrice',
+  '今日毛利额': 'grossProfit',
+  '毛利额': 'grossProfit',
+  'total_profit': 'grossProfit',
+  '毛利率': 'grossProfitRate',
+  'avg_profit_rate': 'grossProfitRate',
+  '库存总量': 'skuCount',
+  'inventory_total': 'inventoryCost',
+  '废弃金额': 'wasteAmount',
+  'waste_amount': 'wasteAmount',
+  '废弃率': 'wasteRate',
+  'waste_rate': 'wasteRate',
+  '本周销售额': 'salesAmount',
+  'week_sales': 'salesAmount',
+  '周环比': 'grossProfitRate',
+  '本月销售额': 'salesAmount',
+  'month_sales': 'salesAmount',
+  '月环比': 'grossProfitRate',
+}
+
+// Get widget metric code for card
+function getWidgetMetricCode(id: string): string {
+  const config = getComponentConfig(id)
+
+  // First try from componentConfig metrics
+  const componentConfig = config?.config?.componentConfig
+  if (componentConfig?.metrics?.selected?.length) {
+    return componentConfig.metrics.selected[0] || 'salesAmount'
+  }
+
+  // Then try from component name
+  const componentName = config?.config?.title || ''
+  if (componentMetricMap[componentName]) {
+    return componentMetricMap[componentName]
+  }
+
+  // Finally try from data_source
+  const dataSource = config?.config?.dataSource || ''
+  if (componentMetricMap[dataSource]) {
+    return componentMetricMap[dataSource]
+  }
+
+  return 'salesAmount'
+}
+
+// Get widget metric label for card (Chinese name)
+function getWidgetMetricLabel(id: string): string {
+  const metricCode = getWidgetMetricCode(id)
+  return metricLabelMap[metricCode] || '今日销售额'
+}
+
+// Get mock card value based on metric type
+function getMockCardValue(id: string): string {
+  const metricCode = getWidgetMetricCode(id)
+  return mockCardValues[metricCode]?.value || '¥128,456'
+}
+
+// Get mock card trend based on metric type
+function getMockCardTrend(id: string): number {
+  const metricCode = getWidgetMetricCode(id)
+  return mockCardValues[metricCode]?.trend || 12.5
+}
+
+// Title editing functions
+function startEditTitle() {
+  if (!props.isEditMode) return
+  editingTitle.value = props.title
+  isEditingTitle.value = true
+  nextTick(() => {
+    titleInputRef.value?.focus()
+  })
+}
+
+function finishEditTitle() {
+  if (editingTitle.value.trim() && editingTitle.value !== props.title) {
+    emit('updateTitle', editingTitle.value.trim())
+  }
+  isEditingTitle.value = false
+}
+
+function cancelEditTitle() {
+  isEditingTitle.value = false
+  editingTitle.value = ''
 }
 
 // Handle widget selection
@@ -308,6 +517,9 @@ function handleWidgetAction(action: string, id: string) {
     emit('deleteWidget', id)
   } else if (action === 'refresh') {
     emit('refresh')
+  } else if (action === 'edit') {
+    emit('editWidget', id)
+    emit('selectWidget', id)
   }
 }
 
@@ -328,14 +540,7 @@ function handleToggleEditMode() {
 
 // Handle layout update
 function handleLayoutUpdate(newLayout: LayoutItem[]) {
-  const changes: LayoutChangeEvent[] = newLayout.map(item => ({
-    i: item.i,
-    x: item.x,
-    y: item.y,
-    w: item.w,
-    h: item.h,
-  }))
-  emit('layoutUpdate', changes)
+  emit('layoutUpdated', newLayout)
 }
 
 // Handle move event (during drag)
@@ -373,11 +578,40 @@ function handleResized(i: string, newH: number, newW: number, newHPx: number, ne
   margin-bottom: 16px;
 }
 
+.title-wrapper {
+  flex: 1;
+}
+
 .canvas-title {
   font-size: 20px;
   font-weight: 600;
   color: #2d3748;
   margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: default;
+}
+
+.canvas-title .edit-icon {
+  font-size: 14px;
+  color: #a0aec0;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.canvas-title:hover .edit-icon {
+  opacity: 1;
+  cursor: pointer;
+}
+
+.title-edit {
+  width: 300px;
+}
+
+.title-edit :deep(.el-input__inner) {
+  font-size: 20px;
+  font-weight: 600;
 }
 
 .toolbar-actions {
@@ -521,7 +755,7 @@ function handleResized(i: string, newH: number, newW: number, newHPx: number, ne
   display: flex;
   align-items: center;
   justify-content: center;
-  overflow: hidden;
+  overflow: auto;
 }
 
 .widget-placeholder {
@@ -564,6 +798,22 @@ function handleResized(i: string, newH: number, newW: number, newHPx: number, ne
 
 .card-trend.negative {
   color: #f56565;
+}
+
+/* Gauge widget */
+.widget-gauge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.gauge-label {
+  font-size: 14px;
+  color: #718096;
+  margin-top: 8px;
 }
 
 /* Resize indicator */

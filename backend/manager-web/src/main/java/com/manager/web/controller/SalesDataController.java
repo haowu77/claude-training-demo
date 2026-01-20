@@ -25,7 +25,7 @@ import java.util.List;
  */
 @Slf4j
 @RestController
-@RequestMapping("/api/sales")
+@RequestMapping("/sales")
 @RequiredArgsConstructor
 @Tag(name = "销售数据", description = "销售数据查询和统计接口")
 public class SalesDataController {

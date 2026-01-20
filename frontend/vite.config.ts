@@ -21,7 +21,7 @@ export default defineConfig({
     }),
     viteMockServe({
       mockPath: 'src/mock',
-      enable: true,
+      enable: false, // 禁用mock，使用真实后端API
     }),
   ],
   resolve: {

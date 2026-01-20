@@ -99,6 +99,8 @@ interface StoreGroup {
 // Props 定义
 interface Props {
   modelValue: StoreSelectorValue
+  /** 外部传入的门店数据，如果不传则使用内部模拟数据 */
+  storeData?: StoreInfo[]
   multiple?: boolean
   placeholder?: string
   disabled?: boolean
@@ -108,6 +110,7 @@ interface Props {
 }
 
 const props = withDefaults(defineProps<Props>(), {
+  storeData: undefined,
   multiple: false,
   placeholder: '请选择门店',
   disabled: false,
@@ -253,24 +256,32 @@ const handleSelectAll = (checked: boolean) => {
   }
 }
 
+// 默认的模拟门店数据
+const defaultStores: StoreInfo[] = [
+  { id: '1', name: '北京朝阳店', code: 'BJ001', region: '北京', status: 'active' },
+  { id: '2', name: '北京海淀店', code: 'BJ002', region: '北京', status: 'active' },
+  { id: '3', name: '上海浦东店', code: 'SH001', region: '上海', status: 'active' },
+  { id: '4', name: '上海静安店', code: 'SH002', region: '上海', status: 'active' },
+  { id: '5', name: '广州天河店', code: 'GZ001', region: '广州', status: 'active' },
+  { id: '6', name: '广州越秀店', code: 'GZ002', region: '广州', status: 'inactive' },
+  { id: '7', name: '深圳南山店', code: 'SZ001', region: '深圳', status: 'active' },
+  { id: '8', name: '深圳福田店', code: 'SZ002', region: '深圳', status: 'active' },
+  { id: '9', name: '杭州西湖店', code: 'HZ001', region: '杭州', status: 'active' },
+  { id: '10', name: '杭州滨江店', code: 'HZ002', region: '杭州', status: 'active' }
+]
+
 // 加载门店数据
 const loadStores = async () => {
+  // 如果外部传入了门店数据，优先使用
+  if (props.storeData && props.storeData.length > 0) {
+    stores.value = props.storeData
+    return
+  }
+
   loading.value = true
   try {
-    // 模拟API请求
-    // 实际项目中应替换为真实API调用
-    stores.value = [
-      { id: '1', name: '北京朝阳店', code: 'BJ001', region: '北京', status: 'active' },
-      { id: '2', name: '北京海淀店', code: 'BJ002', region: '北京', status: 'active' },
-      { id: '3', name: '上海浦东店', code: 'SH001', region: '上海', status: 'active' },
-      { id: '4', name: '上海静安店', code: 'SH002', region: '上海', status: 'active' },
-      { id: '5', name: '广州天河店', code: 'GZ001', region: '广州', status: 'active' },
-      { id: '6', name: '广州越秀店', code: 'GZ002', region: '广州', status: 'inactive' },
-      { id: '7', name: '深圳南山店', code: 'SZ001', region: '深圳', status: 'active' },
-      { id: '8', name: '深圳福田店', code: 'SZ002', region: '深圳', status: 'active' },
-      { id: '9', name: '杭州西湖店', code: 'HZ001', region: '杭州', status: 'active' },
-      { id: '10', name: '杭州滨江店', code: 'HZ002', region: '杭州', status: 'active' }
-    ]
+    // 使用默认的模拟数据
+    stores.value = defaultStores
   } catch (error) {
     console.error('Failed to load stores:', error)
   } finally {
@@ -284,6 +295,17 @@ watch(
   newValue => {
     selectedValue.value = newValue
   }
+)
+
+// 监听外部门店数据变化
+watch(
+  () => props.storeData,
+  (newData) => {
+    if (newData && newData.length > 0) {
+      stores.value = newData
+    }
+  },
+  { immediate: true }
 )
 
 // 组件挂载时加载数据
