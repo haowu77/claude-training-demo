@@ -46,6 +46,8 @@ npm run type-check   # TypeScript check
 ```bash
 # Initialize MySQL database
 mysql -u root -p < backend/sql/init.sql
+
+> 当前的备选方案是h2
 ```
 
 ### Access Points
@@ -142,3 +144,60 @@ Product: 动销率, SKU数量
 - `components/DashboardCanvas.vue` - Grid layout with drag-drop
 - `components/ConfigPanel.vue` - Multi-step widget configuration wizard
 - `utils/request.ts` - Axios instance with auth interceptors
+
+Development Guidelines
+
+### Git Commit Guidelines
+
+每次提交代码前，需要统计并告知本次提交修改的代码行数（包括新增和删除的行数）。
+
+### API Reuse Principle (API 最大化复用原则)
+
+When designing APIs, prioritize reusing existing endpoints:
+
+1. **Check existing endpoints first** - Extend via optional parameters when possible
+2. **Use generic query params** - `startDate/endDate`, `storeIds`, `granularity` support multiple use cases
+3. **Consistent response structures** - Similar data uses unified DTOs for frontend reuse
+4. **Avoid page-specific endpoints** - Prefer composing calls to existing endpoints
+
+## Team Agents
+
+团队角色的 AI Agent 配置文件，用于辅助各角色的日常工作。每个 agent 包含角色职责、技术栈、代码规范、协作接口和输出产物模板。
+
+配置文件目录: `.agents/`
+
+### Agent 索引
+
+| 角色 | 文件 | 职责概述 |
+|-----|------|---------|
+| 架构师 | [.agents/architect.md](.agents/architect.md) | 系统架构设计、技术选型、代码规范制定 |
+| 产品经理 | [.agents/product-manager.md](.agents/product-manager.md) | 需求分析、用户故事拆分、验收标准定义 |
+| 测试工程师A | [.agents/qa-backend.md](.agents/qa-backend.md) | 后端单元测试、API 测试、性能测试 |
+| 测试工程师B | [.agents/qa-frontend.md](.agents/qa-frontend.md) | 前端组件测试、E2E 测试、兼容性测试 |
+| 前端开发 | [.agents/frontend-dev.md](.agents/frontend-dev.md) | Vue 3 组件开发、Pinia 状态管理、ECharts 图表 |
+| 后端开发A | [.agents/backend-dev-core.md](.agents/backend-dev-core.md) | Dashboard/Component 核心业务服务 |
+| 后端开发B | [.agents/backend-dev-data.md](.agents/backend-dev-data.md) | 销售数据服务、KPI 指标计算引擎 |
+| DBA | [.agents/dba.md](.agents/dba.md) | 数据库设计、索引优化、数据迁移 |
+| DevOps | [.agents/devops.md](.agents/devops.md) | CI/CD 流水线、Docker 容器化、环境管理 |
+
+### 使用方式
+
+1. **角色专属对话**: 在 Claude Code 中引用对应 agent 文件，获取该角色的专业指导
+2. **代码规范参考**: 各 agent 包含详细的代码模板和规范示例
+3. **协作接口**: 明确各角色之间的输入输出边界
+4. **产物模板**: 提供标准化的文档模板 (PRD、测试用例、API 文档等)
+
+### RACI 协作矩阵
+
+| 活动 | 架构师 | PM | QA | 前端 | 后端 | DBA | DevOps |
+|-----|--------|-----|-----|------|------|-----|--------|
+| 需求分析 | C | R | I | C | C | I | I |
+| 架构设计 | R | I | I | C | C | C | C |
+| 数据库设计 | C | I | I | I | C | R | I |
+| API 设计 | A | I | I | C | R | C | I |
+| 前端开发 | I | A | I | R | C | I | I |
+| 后端开发 | I | A | I | C | R | C | I |
+| 测试执行 | I | A | R | C | C | I | I |
+| 部署上线 | I | I | C | I | I | C | R |
+
+R=Responsible(执行), A=Accountable(负责), C=Consulted(咨询), I=Informed(通知)
